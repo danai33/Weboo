@@ -3,6 +3,8 @@
   'use strict';
   const root = document.documentElement;
   root.lang = 'ro';
+  // în panoul de administrare pagina se deschide în modul editare: fără animațiile care schimbă textele
+  const EDIT = root.hasAttribute('data-editing');
 
   /* ============ CONFIGURARE ============
      Completează datele de contact. Apar în subsol (coloana „Contact”); câmpurile goale nu apar pe site. */
@@ -43,7 +45,7 @@
     walk(el);
     $$('.wi', el).forEach((s, idx) => s.style.setProperty('--i', idx));
   }
-  $$('[data-split], [data-reveal="split"]').forEach(splitWords);
+  if (!EDIT) $$('[data-split], [data-reveal="split"]').forEach(splitWords);
 
   /* ---------- reveal on scroll ---------- */
   const onRevealFns = [];
@@ -61,16 +63,18 @@
     }, { rootMargin: '0px 0px -8% 0px', threshold: 0 });
     els.forEach(el => io.observe(el));
   }
-  setupReveal();
+  if (!EDIT) setupReveal();
 
   /* ---------- count-up prices & term bars ---------- */
   (function () {
     const counters = $$('[data-count]');
     const bars = $$('.term-bar');
-    if (RM() || !('IntersectionObserver' in window)) return;
+    if (RM() || EDIT || !('IntersectionObserver' in window)) return;
     const vh = innerHeight;
     bars.forEach(b => { if (b.getBoundingClientRect().top > vh * 0.9) b.classList.add('is-pending'); });
-    const pend = counters.filter(c => c.getBoundingClientRect().top > vh * 0.9);
+    // ținta animației e chiar prețul scris pe pagină (poate fi schimbat din panoul de administrare)
+    counters.forEach(c => { c.dataset.final = c.textContent; c.dataset.count = c.textContent.replace(/[^\d]/g, ''); });
+    const pend = counters.filter(c => c.dataset.count && c.getBoundingClientRect().top > vh * 0.9);
     pend.forEach(c => { c.textContent = '0'; });
     const io = new IntersectionObserver(entries => {
       entries.forEach(e => {
@@ -81,7 +85,7 @@
         const target = +el.dataset.count, dur = 1500, t0 = performance.now();
         const step = now => {
           const k = clamp((now - t0) / dur, 0, 1), eased = 1 - Math.pow(1 - k, 4);
-          el.textContent = String(Math.round(target * eased));
+          el.textContent = k < 1 ? String(Math.round(target * eased)) : el.dataset.final;
           if (k < 1) requestAnimationFrame(step);
         };
         requestAnimationFrame(step);
@@ -171,7 +175,7 @@
   matchMedia('(min-width: 1081px)').addEventListener('change', e => { if (e.matches) closeMenu(); });
 
   /* ---------- magnetic buttons ---------- */
-  if (fine) {
+  if (fine && !EDIT) {
     $$('.magnetic').forEach(el => {
       el.addEventListener('pointermove', e => {
         if (RM()) return;
@@ -185,7 +189,7 @@
 
   /* ---------- custom cursor ---------- */
   const cursor = $('.cursor');
-  if (fine && cursor && !RM()) {
+  if (fine && cursor && !RM() && !EDIT) {
     let cx = -100, cy = -100, tx = -100, ty = -100, raf = 0;
     const tick = () => {
       cx += (tx - cx) * 0.2; cy += (ty - cy) * 0.2;
@@ -225,7 +229,8 @@
     btn.setAttribute('aria-expanded', String(open));
     btn.querySelector('.lbl').textContent = open ? btn.dataset.less : btn.dataset.more;
   }));
-  if (fine) {
+  if (EDIT) $$('.pkg').forEach(card => card.classList.add('is-open'));
+  if (fine && !EDIT) {
     $$('.pkg').forEach(card => {
       const inner = $('.pkg-inner', card);
       card.addEventListener('pointermove', e => {

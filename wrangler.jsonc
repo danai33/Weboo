@@ -1,9 +1,15 @@
-// Cloudflare: publică folderul site/ ca site static (fără cod de server).
+// Cloudflare: site-ul static din folderul site/ + serverul din worker/index.js (panoul de administrare).
 // Numele trebuie să fie același cu al proiectului din Cloudflare (Workers & Pages → weboo).
 {
   "name": "weboo",
+  "main": "worker/index.js",
   "compatibility_date": "2026-10-01",
   "assets": {
-    "directory": "./site"
-  }
+    "directory": "./site",
+    "binding": "ASSETS",
+    // doar aceste adrese trec prin server; restul fișierelor (imagini, stiluri, videoclipuri vechi) se servesc direct
+    "run_worker_first": ["/", "/index", "/index.html", "/portofoliu", "/portofoliu.html", "/api/*", "/v/*", "/admin", "/admin/*"]
+  },
+  // spațiul unde se păstrează textele, proiectele și videoclipurile din panou (Cloudflare îl creează automat la publicare)
+  "kv_namespaces": [{ "binding": "CONTENT" }]
 }

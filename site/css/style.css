@@ -650,3 +650,6 @@ dialog.privacy[open]{animation:dialogIn .6s var(--ease)}
   .marquee-track{animation:none!important}
   .cursor{display:none}
 }
+
+/* panoul de administrare: studiile de caz sunt generate într-un container fără efect asupra așezării */
+.pf-cases{display:contents}

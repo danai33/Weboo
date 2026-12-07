@@ -5,6 +5,7 @@
   'use strict';
   const root = document.documentElement;
   root.lang = 'ro';
+  const EDIT = root.hasAttribute('data-editing'); // modul editare din panoul de administrare
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const RM = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -30,10 +31,10 @@
     walk(el);
     $$('.wi', el).forEach((s, i) => s.style.setProperty('--i', i));
   }
-  $$('[data-split], [data-reveal="split"]').forEach(splitWords);
+  if (!EDIT) $$('[data-split], [data-reveal="split"]').forEach(splitWords);
 
   /* ---------- apariție la derulare ---------- */
-  if (!RM() && 'IntersectionObserver' in window) {
+  if (!RM() && !EDIT && 'IntersectionObserver' in window) {
     const els = $$('[data-reveal]');
     els.forEach(el => { if (el.getBoundingClientRect().top > innerHeight * 0.92) el.classList.add('is-pending'); });
     const io = new IntersectionObserver(entries => entries.forEach(e => {
@@ -113,7 +114,7 @@
   }));
 
   /* ---------- butoane magnetice ---------- */
-  if (fine) {
+  if (fine && !EDIT) {
     $$('.magnetic').forEach(el => {
       el.addEventListener('pointermove', e => {
         if (RM()) return;

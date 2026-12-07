@@ -1,0 +1,89 @@
+[
+  {
+    "id": "lumea-activitatilor",
+    "name": "Lumea Activităților",
+    "kind": "Magazin online",
+    "field": "Seturi educative pentru copii",
+    "tagline": "„Pași mici. Progrese mari.”",
+    "short": "Magazin online pentru seturi de activități educative create cu grijă, cu interfață roz sau albastră la alegere, coș de cumpărături și panou de administrare.",
+    "about": "Un magazin online cald și jucăuș pentru seturi de activități educative create manual, care îi ajută pe copii să se dezvolte prin joacă. La intrare, vizitatorul își alege interfața preferată, roz sau albastră, iar o bufniță cu ochelari îl însoțește pe tot parcursul site-ului.",
+    "features": [
+      "Alegerea interfeței la intrare: roz sau albastră.",
+      "Seturi organizate pe cinci categorii: performanță vizuală, motricitate fină, atenție și concentrare, percepție și asociere, activități senzoriale.",
+      "Pagină dedicată fiecărui set, cu preț, descriere și informații despre livrare.",
+      "Coș de cumpărături și formular de comandă, cu alegerea livrării.",
+      "Panou de administrare pentru comenzi, produse, categorii, conținutul site-ului și mesaje.",
+      "Adaptat pentru telefon, tabletă și calculator."
+    ],
+    "lang": "Română",
+    "duration": "0:40",
+    "video": "media/portofoliu/lumea-activitatilor.mp4",
+    "poster": "media/portofoliu/lumea-activitatilor.jpg",
+    "link": ""
+  },
+  {
+    "id": "aim-construct",
+    "name": "AIM Construct",
+    "kind": "Site de prezentare",
+    "field": "Ferestre, uși și finisaje",
+    "tagline": "„Soluții moderne pentru case mai frumoase.”",
+    "short": "Site pentru o echipă care montează, înlocuiește și repară ferestre și uși, cu catalog de servicii, galerie de lucrări și versiune în română și rusă.",
+    "about": "Site de prezentare pentru o echipă care montează, înlocuiește, reglează și repară ferestre și uși din PVC, aluminiu și lemn, face finisajele din jurul lor și lucrează mobilier la comandă. Designul întunecat și sobru pune în prim-plan fotografiile de pe șantier.",
+    "features": [
+      "Catalog de 39 de servicii, pe categorii, fiecare cu pagina lui: ce presupune și ce lucrări include.",
+      "Căutare rapidă în servicii.",
+      "Galerie de lucrări cu filtre (ferestre, uși, vitraje mari) și vizualizare pe tot ecranul.",
+      "Formular de contact și legături directe către telefon, WhatsApp și Instagram.",
+      "Disponibil în română și rusă.",
+      "Adaptat pentru telefon."
+    ],
+    "lang": "Română și rusă",
+    "duration": "0:40",
+    "video": "media/portofoliu/aim-construct.mp4",
+    "poster": "media/portofoliu/aim-construct.jpg",
+    "link": ""
+  },
+  {
+    "id": "initial-pac-clima",
+    "name": "INITIAL PAC CLIMA",
+    "kind": "Site de prezentare",
+    "field": "Pompe de căldură și climatizare",
+    "tagline": "Confortul casei, în orice anotimp.",
+    "short": "Site pentru o firmă de instalații din Franța: verificarea eligibilității în trei pași, cerere de ofertă în aproximativ un minut și servicii după instalare.",
+    "about": "Noul site al unei firme din Franța care instalează pompe de căldură, climatizare și izolație cu echipele proprii, fără subcontractori. Rolul lui este să-l ghideze simplu pe fiecare vizitator spre soluția potrivită pentru casa lui și să rămână alături de client și după instalare.",
+    "features": [
+      "Prezentarea serviciilor: pompe de căldură aer/apă și aer/aer, climatizare, izolația podului, a pereților și a subsolului, ventilație, ferestre.",
+      "Verificarea eligibilității în trei pași (proiect, locuință, rezultat), cu un prim răspuns despre ajutoarele disponibile.",
+      "Cerere de ofertă în aproximativ un minut, cu confirmare și număr de referință.",
+      "După instalare: contract de întreținere online, cereri de depanare și urmărirea cererii.",
+      "Disponibil în franceză și română, pe calculator și pe telefon."
+    ],
+    "lang": "Franceză și română",
+    "duration": "0:59",
+    "video": "media/portofoliu/initial-pac-clima.mp4",
+    "poster": "media/portofoliu/initial-pac-clima.jpg",
+    "link": ""
+  },
+  {
+    "id": "ecofin",
+    "name": "EcoFin",
+    "kind": "Aplicație web",
+    "field": "Finanțe personale",
+    "tagline": "„Înțelege-ți banii înainte să iei o decizie.”",
+    "short": "Aplicație de finanțe personale: comparator de credite, contabilitate personală, borcanul de economii și un asistent AI care explică totul pe înțeles.",
+    "about": "O aplicație web care îi ajută pe oameni să-și înțeleagă banii înainte să ia o decizie: compară ofertele de credit, ține evidența cheltuielilor și încurajează economisirea. Fiecare utilizator are contul lui și își vede doar datele lui.",
+    "features": [
+      "Comparator de oferte de credit: costul total, diferențele dintre bănci și graficul de rambursare.",
+      "Asistent AI care răspunde la întrebări despre oferte.",
+      "Contabilitate personală: calendar, analiză lunară și pe categorii de cheltuieli.",
+      "Borcanul de economii, cu provocarea de 30 de zile.",
+      "Analiza contractului de credit înainte de semnare.",
+      "Jocuri de educație financiară."
+    ],
+    "lang": "Română",
+    "duration": "1:00",
+    "video": "media/portofoliu/ecofin.mp4",
+    "poster": "media/portofoliu/ecofin.jpg",
+    "link": ""
+  }
+]
