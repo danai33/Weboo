@@ -125,13 +125,15 @@
     });
   }
 
-  /* ---------- politica de confidențialitate ---------- */
-  const dlg = $('#privacy');
-  $$('[data-privacy]').forEach(b => b.addEventListener('click', e => {
-    e.preventDefault();
-    if (dlg.showModal) { try { dlg.showModal(); } catch (err) { dlg.setAttribute('open', ''); } } else dlg.setAttribute('open', '');
-  }));
-  dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-close]')) { if (dlg.close) dlg.close(); else dlg.removeAttribute('open'); } });
+  /* ---------- politica de confidențialitate și termeni și condiții ---------- */
+  const openDialog = d => { if (d.showModal) { try { d.showModal(); } catch (err) { d.setAttribute('open', ''); } } else d.setAttribute('open', ''); };
+  [['#privacy', '[data-privacy]', 'confidentialitate'], ['#terms', '[data-terms]', 'termeni']].forEach(([id, trigger, hash]) => {
+    const d = $(id);
+    if (!d) return;
+    $$(trigger).forEach(b => b.addEventListener('click', e => { e.preventDefault(); openDialog(d); }));
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-close]')) { if (d.close) d.close(); else d.removeAttribute('open'); } });
+    if (location.hash === '#' + hash) openDialog(d);
+  });
 
   /* ---------- subsol ---------- */
   $('#year').textContent = new Date().getFullYear();

@@ -475,6 +475,8 @@ dialog.privacy[open]{animation:dialogIn .6s var(--ease)}
 .privacy-in h3{font-family:var(--f-body);font-size:.76rem;letter-spacing:.18em;text-transform:uppercase;font-weight:500;color:var(--wine);margin-top:6px}
 .privacy-in p{color:var(--muted);font-size:.98rem}
 .privacy-close{position:absolute;right:14px;top:14px;width:44px;height:44px;border:1px solid var(--line);background:var(--paper);cursor:pointer;display:grid;place-items:center}
+.privacy-in .doc-upd{font-size:.82rem;letter-spacing:.04em;margin-top:-8px}
+.privacy-in a{color:var(--wine);text-underline-offset:3px}
 .cursor{position:fixed;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border:1px solid var(--wine);border-radius:50%;pointer-events:none;z-index:120;opacity:0;transform:translate3d(-100px,-100px,0) scale(var(--cs,1));transition:opacity .4s,width .5s var(--ease),height .5s var(--ease),margin .5s var(--ease),background-color .5s,border-color .5s;mix-blend-mode:multiply}
 .cursor.is-on{opacity:1}
 .cursor.is-hover{width:64px;height:64px;margin:-32px 0 0 -32px;background:rgba(122,28,38,.08)}
