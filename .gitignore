@@ -1,0 +1,9 @@
+# fișiere locale care nu trebuie să ajungă niciodată în depozit
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+.wrangler/
+node_modules/
+*.log
+.DS_Store

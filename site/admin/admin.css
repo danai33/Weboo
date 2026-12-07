@@ -103,6 +103,7 @@ code{font-size:.92em;background:var(--mist);padding:1px 6px;border-radius:4px}
 .tlist .treset{border:0;background:transparent;color:var(--muted);font-size:.84rem;padding:8px 10px;border-radius:8px;white-space:nowrap}
 .tlist .treset:hover{background:var(--paper);color:#A3242F}
 .empty{color:var(--muted);font-size:.93rem;margin:6px 0 0}
+.warn{margin:0 0 14px;padding:12px 14px;border-radius:var(--r);background:#FBF1E3;border:1px solid #E9C99A;color:#6B3F0A;font-size:.9rem}
 .note{font-size:.88rem;color:var(--muted);margin:14px 0}
 
 /* ---------- videoclipuri ---------- */

@@ -60,7 +60,7 @@
       <li>La <b>Type</b> alege <b>Secret</b>. La <b>Variable name</b> scrie <code>ADMIN_PASSWORD</code>, iar la <b>Value</b> parola ta.</li>
       <li>Apasă <b>Deploy</b>, apoi reîncarcă această pagină.</li>
     </ol>
-    <button class="btn btn--primary btn--wide" type="button" onclick="location.reload()">Am setat parola, reîncarcă</button>
+    <button class="btn btn--primary btn--wide" type="button" id="reload-btn">Am setat parola, reîncarcă</button>
   </div>
 </main>
 
@@ -89,6 +89,7 @@
           <a href="/" target="_blank" rel="noopener">Vezi site-ul public</a>
           <button type="button" id="discard">Renunță la modificările nepublicate</button>
           <button type="button" id="logout">Ieși din panou</button>
+          <button type="button" id="logout-all">Ieși de pe toate dispozitivele</button>
         </div>
       </div>
     </div>
@@ -106,6 +107,7 @@
     </div>
 
     <section class="panel" id="panel-texte" role="tabpanel">
+      <p class="warn" id="weak-pw" hidden>Parola panoului are mai puțin de 12 caractere. Pune una mai lungă în Cloudflare (Settings → Variables and Secrets → ADMIN_PASSWORD).</p>
       <div class="hint">
         <svg><use href="#ic-click"/></svg>
         <div>

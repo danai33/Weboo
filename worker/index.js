@@ -2,14 +2,19 @@
    - Paginile (Acasă, Portofoliu) se servesc din folderul site/, cu textele și proiectele salvate din panoul de administrare.
    - /admin este panoul de administrare; /api/* sunt operațiile lui (protejate cu parolă).
    - /v/* sunt videoclipurile și copertele încărcate din panou.
-   Datele se păstrează în Cloudflare KV (legătura CONTENT). Parola se setează în Cloudflare ca secret ADMIN_PASSWORD. */
+   Datele se păstrează în Cloudflare KV (legătura CONTENT). Parola se setează în Cloudflare ca secret ADMIN_PASSWORD.
+
+   Securitate: doar HTTPS (redirecționare + HSTS), antete de securitate și Content-Security-Policy pe toate răspunsurile,
+   sesiuni păstrate pe server (se pot anula), cookie __Host- HttpOnly/Secure/SameSite=Strict, limită de încercări la login,
+   protecție CSRF (Origin + antet propriu), validarea pe server a tot ce se trimite, fișierele nepublicate vizibile doar adminului. */
 
 const PAGES = new Set(['/', '/index', '/index.html', '/portofoliu', '/portofoliu.html']);
 const CHUNK = 8 * 1024 * 1024;          // videoclipurile se păstrează în bucăți de 8 MB
 const MAX_VIDEO = 120 * 1024 * 1024;    // cel mult 120 MB pe videoclip
 const MAX_POSTER = 3 * 1024 * 1024;
-const COOKIE = 'wb_admin';
+const COOKIE = '__Host-wb_session';
 const SESSION_DAYS = 7;
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const RESERVED_IDS = new Set(['acasa', 'bun-venit', 'servicii', 'pachete', 'detalii', 'proces', 'portofoliu', 'despre', 'continut', 'header', 'privacy', 'terms', 'meniu-mobil', 'comp', 'year', 'to-top']);
 const VIDEO_SRC = /^(\/v\/[a-z0-9]{6,40}\.mp4|media\/portofoliu\/[a-z0-9-]{1,60}\.mp4)$/;
 const POSTER_SRC = /^(\/v\/[a-z0-9]{6,40}\.jpg|media\/portofoliu\/[a-z0-9-]{1,60}\.jpg)$/;
@@ -19,18 +24,30 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
-    try {
-      if (path.startsWith('/api/')) return await api(request, env, url, ctx);
-      if (path.startsWith('/v/')) return await media(request, env, path, ctx);
-      if (PAGES.has(path) && (request.method === 'GET' || request.method === 'HEAD')) return await page(request, env, url);
-      const res = await env.ASSETS.fetch(request);
-      if (path === '/admin' || path.startsWith('/admin/')) return withHeaders(res, { 'x-robots-tag': 'noindex, nofollow', 'cache-control': 'no-store' });
-      return res;
-    } catch (err) {
-      console.error(err && err.stack || err);
-      if (path.startsWith('/api/')) return json({ error: 'A apărut o eroare pe server. Încearcă din nou.' }, 500);
-      return env.ASSETS.fetch(request); // dacă ceva nu merge, site-ul rămâne totuși vizibil
+    const local = LOCAL_HOSTS.has(url.hostname);
+    // doar HTTPS: orice cerere pe http:// e trimisă pe https://
+    if (url.protocol === 'http:' && !local) {
+      url.protocol = 'https:';
+      return secure(new Response(null, { status: 301, headers: { location: url.toString() } }), local);
     }
+    let res;
+    try {
+      if (path.startsWith('/api/')) res = await api(request, env, url, ctx);
+      else if (path.startsWith('/v/')) res = await media(request, env, path, ctx);
+      else if (PAGES.has(path) && (request.method === 'GET' || request.method === 'HEAD')) res = await page(request, env, url);
+      else {
+        res = await env.ASSETS.fetch(request);
+        if (path === '/admin' || path.startsWith('/admin/')) res = withHeaders(res, { 'x-robots-tag': 'noindex, nofollow', 'cache-control': 'no-store' });
+      }
+    } catch (err) {
+      console.error('eroare server:', err && err.message); // fără detalii trimise vizitatorului
+      if (path.startsWith('/api/')) {
+        res = err && err.message === 'prea mare' ? json({ error: 'Cererea este prea mare.' }, 413)
+          : err instanceof SyntaxError ? json({ error: 'Date invalide.' }, 400)
+          : json({ error: 'A apărut o eroare pe server. Încearcă din nou.' }, 500);
+      } else res = await env.ASSETS.fetch(request);
+    }
+    return secure(res, local);
   }
 };
 
@@ -173,28 +190,56 @@ ${facts}
 async function api(request, env, url, ctx) {
   const path = url.pathname, method = request.method;
 
+  // CSRF: orice cerere care schimbă ceva trebuie să vină de pe același site și să poarte antetul panoului
+  if (method !== 'GET' && method !== 'HEAD') {
+    if (!sameOrigin(request, url) || request.headers.get('x-weboo') !== '1') return json({ error: 'Cerere respinsă.' }, 403);
+  } else if (path !== '/api/session' && path !== '/api/content') {
+    return json({ error: 'Metodă nepermisă.' }, 405);
+  }
+
   if (path === '/api/session') {
-    return json({ configured: !!env.ADMIN_PASSWORD, storage: !!env.CONTENT, admin: await isAdmin(request, env) });
+    const admin = await isAdmin(request, env);
+    return json({ configured: !!env.ADMIN_PASSWORD, storage: !!env.CONTENT, admin, weak: admin ? String(env.ADMIN_PASSWORD).length < 12 : undefined });
   }
   if (path === '/api/login' && method === 'POST') {
     if (!env.ADMIN_PASSWORD) return json({ error: 'Parola panoului nu este setată încă în Cloudflare.', code: 'no-password' }, 503);
+    if (!env.CONTENT) return json({ error: 'Spațiul de stocare (KV) nu este conectat la site.', code: 'no-storage' }, 503);
+    if (!isJson(request)) return json({ error: 'Cerere respinsă.' }, 415);
+    // cel mult 5 încercări pe minut de pe aceeași adresă și 30 pe minut în total
+    if (env.LOGIN_LIMIT && env.LOGIN_LIMIT_ALL) {
+      const ip = request.headers.get('cf-connecting-ip') || 'necunoscut';
+      const [one, all] = await Promise.all([env.LOGIN_LIMIT.limit({ key: 'login:' + ip }), env.LOGIN_LIMIT_ALL.limit({ key: 'login:toate' })]);
+      if (!one.success || !all.success) return json({ error: 'Prea multe încercări. Așteaptă un minut și încearcă din nou.', code: 'rate' }, 429, { 'retry-after': '60' });
+    }
     const body = await readJSON(request, 2000).catch(() => ({}));
-    const ok = typeof body.password === 'string' && await samePassword(body.password, env.ADMIN_PASSWORD);
+    const pw = typeof body.password === 'string' ? body.password : '';
+    const ok = pw.length > 0 && pw.length <= 200 && await samePassword(pw, env.ADMIN_PASSWORD);
     if (!ok) {
       await new Promise(r => setTimeout(r, 900)); // încetinește încercările de ghicire
       return json({ error: 'Parola nu este corectă.' }, 401);
     }
-    const token = await makeToken(env);
-    return json({ ok: true }, 200, { 'set-cookie': `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_DAYS * 86400}` });
+    const cookie = await createSession(env, request);
+    return json({ ok: true }, 200, { 'set-cookie': cookie });
   }
   if (path === '/api/logout' && method === 'POST') {
+    const sid = await sessionId(request, env);
+    if (sid && env.CONTENT) await env.CONTENT.delete('sess:' + sid);
     return json({ ok: true }, 200, { 'set-cookie': `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0` });
   }
 
   // tot ce urmează cere autentificare
   if (!(await isAdmin(request, env))) return json({ error: 'Sesiunea a expirat. Intră din nou cu parola.', code: 'auth' }, 401);
-  if (method !== 'GET' && request.headers.get('x-weboo') !== '1') return json({ error: 'Cerere respinsă.' }, 403);
   if (!env.CONTENT) return json({ error: 'Spațiul de stocare (KV) nu este conectat la site.', code: 'no-storage' }, 503);
+
+  if (path === '/api/logout-all' && method === 'POST') {
+    let cursor;
+    do {
+      const pg = await env.CONTENT.list({ prefix: 'sess:', cursor });
+      await Promise.all(pg.keys.map(k => env.CONTENT.delete(k.name)));
+      cursor = pg.list_complete ? null : pg.cursor;
+    } while (cursor);
+    return json({ ok: true }, 200, { 'set-cookie': `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0` });
+  }
 
   if (path === '/api/content' && method === 'GET') {
     const [draft, live, defaults] = await Promise.all([
@@ -205,6 +250,7 @@ async function api(request, env, url, ctx) {
     return json({ draft, live, defaults });
   }
   if (path === '/api/draft' && method === 'PUT') {
+    if (!isJson(request)) return json({ error: 'Cerere respinsă.' }, 415);
     const body = await readJSON(request, 600000);
     const clean = cleanContent(body);
     clean.updatedAt = Date.now();
@@ -229,10 +275,11 @@ async function api(request, env, url, ctx) {
 
   // ---- încărcarea videoclipurilor: start → bucăți de 8 MB → gata
   if (path === '/api/video' && method === 'POST') {
+    if (!isJson(request)) return json({ error: 'Cerere respinsă.' }, 415);
     const { size, type } = await readJSON(request, 2000);
     if (!Number.isInteger(size) || size <= 0) return json({ error: 'Fișier gol.' }, 400);
     if (size > MAX_VIDEO) return json({ error: `Videoclipul are peste ${MAX_VIDEO / 1048576} MB. Micșorează-l și încearcă din nou.` }, 400);
-    if (type && !/^video\//.test(type)) return json({ error: 'Fișierul ales nu este un videoclip.' }, 400);
+    if (type != null && (typeof type !== 'string' || (type && !/^video\/[a-z0-9.+-]{1,40}$/i.test(type)))) return json({ error: 'Fișierul ales nu este un videoclip.' }, 400);
     const id = newId('v');
     const meta = { size, type: type === 'video/webm' ? type : 'video/mp4', chunk: CHUNK, chunks: Math.ceil(size / CHUNK), done: false, created: Date.now() };
     await env.CONTENT.put(`vid:${id}:meta`, JSON.stringify(meta), { metadata: { created: meta.created } });
@@ -247,6 +294,10 @@ async function api(request, env, url, ctx) {
     const expected = n === meta.chunks - 1 ? meta.size - n * meta.chunk : meta.chunk;
     const buf = await request.arrayBuffer();
     if (buf.byteLength !== expected) return json({ error: 'O parte din fișier nu a ajuns întreagă. Încearcă din nou.' }, 400);
+    if (n === 0 && !looksLikeVideo(new Uint8Array(buf, 0, Math.min(16, buf.byteLength)))) {
+      await env.CONTENT.delete(`vid:${id}:meta`);
+      return json({ error: 'Fișierul nu este un videoclip valid.' }, 400);
+    }
     await env.CONTENT.put(`vid:${id}:${n}`, buf, { metadata: { created: meta.created } });
     return json({ ok: true });
   }
@@ -262,6 +313,7 @@ async function api(request, env, url, ctx) {
     return json({ ok: true, src: `/v/${id}.mp4` });
   }
   if (path === '/api/poster' && method === 'POST') { // coperte și fotografii (JPEG)
+    if (Number(request.headers.get('content-length') || 0) > MAX_POSTER) return json({ error: 'Imaginea este prea mare.' }, 413);
     const buf = await request.arrayBuffer();
     if (!buf.byteLength || buf.byteLength > MAX_POSTER) return json({ error: 'Coperta nu este validă.' }, 400);
     const b = new Uint8Array(buf, 0, 3);
@@ -275,14 +327,18 @@ async function api(request, env, url, ctx) {
 }
 
 /* ---------- curățarea fișierelor care nu mai sunt folosite (după publicare) ---------- */
-async function cleanupMedia(env, current) {
-  const live = current, draft = current;
+function usedIds(...contents) {
   const used = new Set();
-  for (const c of [live, draft]) {
+  for (const c of contents) {
     const srcs = Object.values((c && c.images) || {});
     for (const p of (c && c.projects) || []) srcs.push(p.video, p.poster);
     for (const src of srcs) { const mm = /^\/v\/([a-z0-9]+)\./.exec(src || ''); if (mm) used.add(mm[1]); }
   }
+  return used;
+}
+
+async function cleanupMedia(env, current) {
+  const used = usedIds(current);
   const oldEnough = Date.now() - 6 * 3600 * 1000; // nu atinge încărcările din ultimele 6 ore
   for (const prefix of ['vid:', 'img:']) {
     let cursor;
@@ -300,8 +356,16 @@ async function cleanupMedia(env, current) {
 
 /* =============================== videoclipuri și coperte =============================== */
 
+async function mediaAllowed(env, request, id) {
+  const live = await env.CONTENT.get('content:live', { type: 'json', cacheTtl: 30 });
+  if (usedIds(live).has(id)) return true; // publicat: îl vede oricine
+  return isAdmin(request, env);           // ciornă: doar adminul
+}
+
 async function media(request, env, path, ctx) {
   if (!env.CONTENT) return new Response('Nu există', { status: 404 });
+  const idm = /^\/v\/([a-z0-9]{6,40})\.(jpg|mp4)$/.exec(path);
+  if (!idm || !(await mediaAllowed(env, request, idm[1]))) return new Response('Nu există', { status: 404 });
   let m = /^\/v\/([a-z0-9]{6,40})\.jpg$/.exec(path);
   if (m) {
     const img = await env.CONTENT.get(`img:${m[1]}`, { type: 'arrayBuffer', cacheTtl: 86400 });
@@ -441,23 +505,38 @@ async function hmacKey(env) {
 }
 const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-async function makeToken(env) {
-  const exp = String(Date.now() + SESSION_DAYS * 86400 * 1000);
-  const sig = await crypto.subtle.sign('HMAC', await hmacKey(env), enc.encode(exp));
-  return `${exp}.${b64u(sig)}`;
+// Sesiunea: un identificator aleator de 256 de biți, păstrat în KV (se poate anula la ieșire) și semnat cu o cheie
+// derivată din parolă (dacă parola se schimbă în Cloudflare, toate sesiunile devin invalide).
+async function createSession(env, request) {
+  const sid = b64u(crypto.getRandomValues(new Uint8Array(32)));
+  const now = Date.now();
+  await env.CONTENT.put('sess:' + sid, JSON.stringify({ created: now, exp: now + SESSION_DAYS * 86400000, ua: (request.headers.get('user-agent') || '').slice(0, 120) }), { expirationTtl: SESSION_DAYS * 86400 });
+  const sig = await crypto.subtle.sign('HMAC', await hmacKey(env), enc.encode(sid));
+  return `${COOKIE}=${sid}.${b64u(sig)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_DAYS * 86400}`;
+}
+
+const sessionCache = new WeakMap();
+async function sessionId(request, env) {
+  if (!env.ADMIN_PASSWORD) return null;
+  const m = new RegExp(`(?:^|;\\s*)${COOKIE.replace(/[$]/g, '\\$&')}=([A-Za-z0-9_-]{43})\\.([A-Za-z0-9_-]{43})(?:;|$)`).exec(request.headers.get('cookie') || '');
+  if (!m) return null;
+  try {
+    const b64 = m[2].replace(/-/g, '+').replace(/_/g, '/') + '=';
+    const bytes = Uint8Array.from(atob(b64), ch => ch.charCodeAt(0));
+    return (await crypto.subtle.verify('HMAC', await hmacKey(env), bytes, enc.encode(m[1]))) ? m[1] : null;
+  } catch { return null; }
 }
 
 async function isAdmin(request, env) {
-  if (!env.ADMIN_PASSWORD) return false;
-  const m = new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`).exec(request.headers.get('cookie') || '');
-  if (!m) return false;
-  const [exp, sig] = m[1].split('.');
-  if (!exp || !sig || !/^\d+$/.test(exp) || Number(exp) < Date.now()) return false;
-  try {
-    const b64 = sig.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - sig.length % 4) % 4);
-    const bytes = Uint8Array.from(atob(b64), ch => ch.charCodeAt(0));
-    return await crypto.subtle.verify('HMAC', await hmacKey(env), bytes, enc.encode(exp));
-  } catch { return false; }
+  if (sessionCache.has(request)) return sessionCache.get(request);
+  let ok = false;
+  const sid = env.CONTENT ? await sessionId(request, env) : null;
+  if (sid) {
+    const s = await env.CONTENT.get('sess:' + sid, { type: 'json' });
+    ok = !!(s && s.exp > Date.now());
+  }
+  sessionCache.set(request, ok);
+  return ok;
 }
 
 async function samePassword(a, b) {
@@ -476,6 +555,59 @@ async function readJSON(request, max) {
   const text = await request.text();
   if (text.length > max) throw new Error('prea mare');
   return JSON.parse(text);
+}
+
+// același site: antetul Origin (sau Sec-Fetch-Site) trebuie să corespundă adresei site-ului
+function sameOrigin(request, url) {
+  const origin = request.headers.get('origin');
+  if (origin) return origin === url.origin;
+  const site = request.headers.get('sec-fetch-site');
+  return site === 'same-origin';
+}
+
+const isJson = request => /^application\/json\b/i.test(request.headers.get('content-type') || '');
+
+// MP4/MOV/3GP (ftyp, moov…), WebM/MKV (EBML) sau AVI (RIFF…AVI)
+function looksLikeVideo(b) {
+  const tag = String.fromCharCode(...b.slice(4, 8));
+  if (['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip', 'pnot'].includes(tag)) return true;
+  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return true;
+  return String.fromCharCode(...b.slice(0, 4)) === 'RIFF' && String.fromCharCode(...b.slice(8, 12)) === 'AVI ';
+}
+
+// antetele de securitate puse pe orice răspuns al serverului
+function securityHeaders(local) {
+  const csp = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data: blob:",
+    "media-src 'self' blob:",
+    "connect-src 'self'",
+    "worker-src 'self' blob:",
+    "frame-src 'self'",
+    "frame-ancestors 'self'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "object-src 'none'"
+  ];
+  if (!local) csp.push('upgrade-insecure-requests');
+  return {
+    'content-security-policy': csp.join('; '),
+    'x-content-type-options': 'nosniff',
+    'x-frame-options': 'SAMEORIGIN',
+    'referrer-policy': 'strict-origin-when-cross-origin',
+    'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+    'cross-origin-opener-policy': 'same-origin',
+    'strict-transport-security': 'max-age=31536000'
+  };
+}
+
+function secure(res, local) {
+  const r = new Response(res.body, res);
+  for (const [k, v] of Object.entries(securityHeaders(local))) r.headers.set(k, v);
+  return r;
 }
 
 function json(data, status = 200, extra = {}) {

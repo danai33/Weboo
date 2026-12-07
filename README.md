@@ -32,6 +32,17 @@ Proiectul **weboo** din Cloudflare (Workers & Pages) e legat de ramura `main`. F
 - **Ciornă și publicare:** totul se salvează automat ca ciornă (`content:draft`); vizitatorii văd doar ce s-a publicat (`content:live`). Datele stau în Cloudflare KV, legătura `CONTENT`, creată automat la publicare.
 - Fișierele încărcate și scoase din portofoliu se șterg singure la următoarea publicare (după 6 ore).
 
+## Securitate
+
+- **Doar HTTPS:** orice cerere `http://` primește 301 spre `https://`; toate răspunsurile au HSTS (`max-age=31536000`). Domeniile `.dev` sunt oricum doar HTTPS în browsere.
+- **Antete:** Content-Security-Policy (scripturi doar de pe site, fără `eval`, fără scripturi inline), `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`. Paginile și API-ul le primesc din `worker/index.js`; fișierele statice din `site/_headers`.
+- **Login:** parola e un secret Cloudflare (`ADMIN_PASSWORD`), nu apare niciodată în cod sau în browser; comparația se face prin SHA-256 în timp constant. Cel mult 5 încercări pe minut de pe aceeași adresă și 30 pe minut în total (legăturile `LOGIN_LIMIT`, `LOGIN_LIMIT_ALL`).
+- **Sesiuni:** identificator aleator de 256 de biți păstrat în KV (`sess:*`, 7 zile), cookie `__Host-wb_session` HttpOnly + Secure + SameSite=Strict, semnat cu o cheie derivată din parolă. Ieșirea șterge sesiunea de pe server; „Ieși de pe toate dispozitivele” le șterge pe toate; schimbarea parolei în Cloudflare le invalidează pe toate.
+- **CSRF:** orice cerere care modifică ceva trebuie să vină de pe același site (antetul `Origin`) și să aibă antetul `x-weboo: 1`.
+- **Validare pe server:** tipul și mărimea fiecărei cereri, cheile de text permise, câmpurile proiectelor, adresele video/imagine (doar fișierele site-ului), linkurile (doar `https://`), conținutul real al fișierelor (video: MP4/MOV/WebM/AVI după primii octeți; imagini: JPEG).
+- **XSS:** textele păstrează doar formatarea simplă (`<span class="expr">`, `<br>`, `<b>`, `<i>`…), restul se elimină; câmpurile proiectelor se afișează doar ca text.
+- **Date private:** ciorna, modul editare și fișierele încărcate dar nepublicate sunt vizibile doar cu sesiunea de admin.
+
 ## Un proiect nou în portofoliu
 
 Cel mai simplu: din panoul `/admin`, fila **Videoclipuri** → **Adaugă un videoclip**. Varianta manuală de mai jos rămâne valabilă doar cât timp nu s-a salvat nimic din panou (după prima salvare, portofoliul vine din panou).

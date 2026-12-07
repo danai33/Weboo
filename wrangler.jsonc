@@ -11,5 +11,10 @@
     "run_worker_first": ["/", "/index", "/index.html", "/portofoliu", "/portofoliu.html", "/api/*", "/v/*", "/admin", "/admin/*"]
   },
   // spațiul unde se păstrează textele, proiectele și videoclipurile din panou (Cloudflare îl creează automat la publicare)
-  "kv_namespaces": [{ "binding": "CONTENT" }]
+  "kv_namespaces": [{ "binding": "CONTENT" }],
+  // limita de încercări la intrarea în panou: 5 pe minut de pe aceeași adresă, 30 pe minut în total
+  "ratelimits": [
+    { "name": "LOGIN_LIMIT", "namespace_id": "4201", "simple": { "limit": 5, "period": 60 } },
+    { "name": "LOGIN_LIMIT_ALL", "namespace_id": "4202", "simple": { "limit": 30, "period": 60 } }
+  ]
 }

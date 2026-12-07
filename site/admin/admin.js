@@ -68,6 +68,7 @@
       return;
     }
     if (!s.admin) { showGate(); return; }
+    $('#weak-pw').hidden = !s.weak;
     await boot();
   }
 
@@ -92,11 +93,12 @@
     const btn = $('#login-btn');
     btn.disabled = true; btn.textContent = 'Se verifică…'; $('#login-err').textContent = '';
     try {
-      const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: pw }), credentials: 'same-origin' });
+      const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json', 'x-weboo': '1' }, body: JSON.stringify({ password: pw }), credentials: 'same-origin' });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || 'Nu am putut verifica parola.');
       $('#pw').value = '';
       $('#gate').hidden = true;
+      try { const st = await (await fetch('/api/session', { credentials: 'same-origin' })).json(); $('#weak-pw').hidden = !st.weak; } catch {}
       await boot();
     } catch (err) {
       $('#login-err').textContent = err.message;
@@ -196,9 +198,17 @@
   $('#logout').addEventListener('click', async () => {
     closeMenu();
     try { await flush(); } catch {}
-    await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+    await fetch('/api/logout', { method: 'POST', headers: { 'x-weboo': '1' }, credentials: 'same-origin' }).catch(() => {});
     location.reload();
   });
+  $('#logout-all').addEventListener('click', async () => {
+    closeMenu();
+    if (!(await ask('Ieși de pe toate dispozitivele?', 'Toate sesiunile deschise (telefon, calculator) se închid. Va trebui să intri din nou cu parola.', 'Da, ieși peste tot'))) return;
+    try { await flush(); } catch {}
+    try { await api('POST', '/api/logout-all'); } catch {}
+    location.reload();
+  });
+  $('#reload-btn').addEventListener('click', () => location.reload());
   addEventListener('beforeunload', e => { if (S.ver !== S.savedVer) { e.preventDefault(); e.returnValue = ''; } });
 
   /* ================= meniu, file, pagină, dispozitiv ================= */
