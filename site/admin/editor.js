@@ -20,6 +20,8 @@
     [data-e]:focus{outline:2px solid #7A1C26;background-color:rgba(122,28,38,.06)}
     .dark [data-e]:focus,.details [data-e]:focus,.pkg--adv [data-e]:focus,.pkg--premium [data-e]:focus,.footer [data-e]:focus{outline-color:#AFC3DF;background-color:rgba(175,195,223,.12)}
     [data-e]:empty::before{content:"Scrie aici…";opacity:.45}
+    [data-img]{cursor:pointer}
+    .wl-frame:has(img[data-img]):hover{outline:2px dashed rgba(122,28,38,.6);outline-offset:6px}
     [data-pid]{cursor:pointer;outline:2px dashed transparent;outline-offset:8px;transition:outline-color .15s}
     [data-pid]:hover{outline-color:rgba(122,28,38,.5)}
     .dark [data-pid]:hover{outline-color:rgba(175,195,223,.8)}
@@ -66,6 +68,8 @@
     const a = t.closest && t.closest('a[href]');
     const inText = t.closest && t.closest('[data-e]');
     const proj = t.closest && t.closest('[data-pid]');
+    const photo = t.closest && (t.closest('[data-img]') || (t.closest('.wl-frame') && t.closest('.wl-frame').querySelector('[data-img]')));
+    if (photo) { e.preventDefault(); e.stopPropagation(); post({ type: 'image', key: photo.getAttribute('data-img') }); return; }
     if (proj && !t.closest('.player')) {
       e.preventDefault(); e.stopPropagation();
       post({ type: 'project', id: proj.getAttribute('data-pid') });
@@ -87,11 +91,11 @@
   let flagFor = null;
   document.addEventListener('pointerover', e => {
     if (e.pointerType && e.pointerType !== 'mouse') return;
-    const el = e.target.closest && (e.target.closest('[data-e]') || e.target.closest('[data-pid]'));
+    const el = e.target.closest && (e.target.closest('[data-e]') || e.target.closest('[data-pid]') || e.target.closest('[data-img]'));
     if (el === flagFor) return;
     flagFor = el;
     if (!el || document.activeElement === el) { flag.classList.remove('is-on'); return; }
-    flag.textContent = el.hasAttribute('data-e') ? 'Click ca să scrii' : 'Click ca să editezi proiectul';
+    flag.textContent = el.hasAttribute('data-e') ? 'Click ca să scrii' : el.hasAttribute('data-img') ? 'Click ca să schimbi fotografia' : 'Click ca să editezi proiectul';
     const r = el.getBoundingClientRect();
     flag.style.left = Math.max(8, Math.min(innerWidth - 180, r.left)) + 'px';
     flag.style.top = Math.max(8, r.top - 32) + 'px';

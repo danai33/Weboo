@@ -27,7 +27,8 @@ Proiectul **weboo** din Cloudflare (Workers & Pages) e legat de ramura `main`. F
 
 - **Parola** se setează o singură dată în Cloudflare: Workers & Pages → weboo → Settings → Variables and Secrets → Add → Type *Secret*, nume `ADMIN_PASSWORD`. Schimbarea parolei închide toate sesiunile.
 - **Texte:** pagina se deschide în modul editare și orice text marcat cu `data-e` se scrie direct pe ea. Cheile (`i001` pe prima pagină, `p001` pe Portofoliu, `f001` în subsol, `m001` în meniul de pe telefon) sunt fixe: dacă schimbi un text direct în HTML și același text a fost schimbat și din panou, rămâne cel din panou.
-- **Videoclipuri:** se încarcă din fila Videoclipuri (MP4, cel mult 120 MB), în bucăți de 8 MB. Coperta și durata se fac în browser. Pe prima pagină apar primele 4 proiecte, pe pagina Portofoliu toate.
+- **Videoclipuri:** se aleg din galerie sau din fișiere, în orice format pe care browserul îl poate citi (inclusiv MOV de pe iPhone). Înainte de încărcare, browserul le micșorează la MP4 H.264, cu latura mare de cel mult 1280 px (biblioteca Mediabunny din `site/admin/vendor/`, licență MPL-2.0). Dacă browserul nu poate converti, se trimite fișierul original (cel mult 120 MB). Încărcarea se face în bucăți de 8 MB. Coperta și durata se fac în browser. Pe prima pagină apar primele 4 proiecte, pe pagina Portofoliu toate.
+- **Fotografia din „Bun venit”** (`data-img="danai"`): se schimbă din fila Fotografie. Se alege din galerie, se încadrează prin tragere și mărire și se salvează la 960×1200. „Pune fotografia originală” revine la `assets/danai.jpg`.
 - **Ciornă și publicare:** totul se salvează automat ca ciornă (`content:draft`); vizitatorii văd doar ce s-a publicat (`content:live`). Datele stau în Cloudflare KV, legătura `CONTENT`, creată automat la publicare.
 - Fișierele încărcate și scoase din portofoliu se șterg singure la următoarea publicare (după 6 ore).
 

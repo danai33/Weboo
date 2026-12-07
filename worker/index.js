@@ -42,6 +42,7 @@ async function page(request, env, url) {
   const editing = url.searchParams.has('editare') && await isAdmin(request, env);
   const content = await readContent(env, editing ? 'draft' : 'live');
   const texts = (content && content.texts) || {};
+  const images = (content && content.images) || {};
   const projects = (content && Array.isArray(content.projects)) ? content.projects : await defaultProjects(env, url);
 
   let rw = new HTMLRewriter()
@@ -49,6 +50,12 @@ async function page(request, env, url) {
       element(el) {
         const k = el.getAttribute('data-e');
         if (Object.prototype.hasOwnProperty.call(texts, k)) el.setInnerContent(cleanHtml(texts[k]), { html: true });
+      }
+    })
+    .on('img[data-img]', {
+      element(el) {
+        const src = images[el.getAttribute('data-img')];
+        if (src) { el.setAttribute('src', src); el.removeAttribute('srcset'); }
       }
     })
     .on('[data-slot="work-grid"]', { element(el) { el.setInnerContent(homeCards(projects), { html: true }); } })
@@ -225,7 +232,7 @@ async function api(request, env, url, ctx) {
     const { size, type } = await readJSON(request, 2000);
     if (!Number.isInteger(size) || size <= 0) return json({ error: 'Fișier gol.' }, 400);
     if (size > MAX_VIDEO) return json({ error: `Videoclipul are peste ${MAX_VIDEO / 1048576} MB. Micșorează-l și încearcă din nou.` }, 400);
-    if (!['video/mp4', 'video/webm', 'video/quicktime'].includes(type)) return json({ error: 'Folosește un videoclip MP4.' }, 400);
+    if (type && !/^video\//.test(type)) return json({ error: 'Fișierul ales nu este un videoclip.' }, 400);
     const id = newId('v');
     const meta = { size, type: type === 'video/webm' ? type : 'video/mp4', chunk: CHUNK, chunks: Math.ceil(size / CHUNK), done: false, created: Date.now() };
     await env.CONTENT.put(`vid:${id}:meta`, JSON.stringify(meta), { metadata: { created: meta.created } });
@@ -254,7 +261,7 @@ async function api(request, env, url, ctx) {
     await env.CONTENT.put(`vid:${id}:meta`, JSON.stringify(meta), { metadata: { created: meta.created } });
     return json({ ok: true, src: `/v/${id}.mp4` });
   }
-  if (path === '/api/poster' && method === 'POST') {
+  if (path === '/api/poster' && method === 'POST') { // coperte și fotografii (JPEG)
     const buf = await request.arrayBuffer();
     if (!buf.byteLength || buf.byteLength > MAX_POSTER) return json({ error: 'Coperta nu este validă.' }, 400);
     const b = new Uint8Array(buf, 0, 3);
@@ -271,8 +278,10 @@ async function api(request, env, url, ctx) {
 async function cleanupMedia(env, current) {
   const live = current, draft = current;
   const used = new Set();
-  for (const c of [live, draft]) for (const p of (c && c.projects) || []) {
-    for (const src of [p.video, p.poster]) { const mm = /^\/v\/([a-z0-9]+)\./.exec(src || ''); if (mm) used.add(mm[1]); }
+  for (const c of [live, draft]) {
+    const srcs = Object.values((c && c.images) || {});
+    for (const p of (c && c.projects) || []) srcs.push(p.video, p.poster);
+    for (const src of srcs) { const mm = /^\/v\/([a-z0-9]+)\./.exec(src || ''); if (mm) used.add(mm[1]); }
   }
   const oldEnough = Date.now() - 6 * 3600 * 1000; // nu atinge încărcările din ultimele 6 ore
   for (const prefix of ['vid:', 'img:']) {
@@ -418,7 +427,11 @@ function cleanContent(b) {
       return { ...p, id };
     });
   }
-  return { texts, projects };
+  const images = {};
+  if (b && b.images && typeof b.images === 'object') {
+    for (const [k, v] of Object.entries(b.images)) if (/^[a-z0-9-]{1,30}$/.test(k) && typeof v === 'string' && /^\/v\/[a-z0-9]{6,40}\.jpg$/.test(v)) images[k] = v;
+  }
+  return { texts, projects, images };
 }
 
 /* =============================== autentificare =============================== */

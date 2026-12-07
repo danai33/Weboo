@@ -16,7 +16,7 @@
   const MAX_MB = 120;
 
   const S = {
-    draft: { texts: {}, projects: [] }, live: { texts: {}, projects: [] }, defaults: [],
+    draft: { texts: {}, projects: [], images: {} }, live: { texts: {}, projects: [], images: {} }, defaults: [],
     ver: 0, savedVer: 0, saveError: false,
     page: 'acasa', device: 'desktop', tab: 'texte', open: null,
     history: [], lastKey: null, pendingSnap: null, focusAfterLoad: null
@@ -106,12 +106,12 @@
   async function boot() {
     const d = await api('GET', '/api/content');
     S.defaults = d.defaults || [];
-    const base = c => ({ texts: (c && c.texts) || {}, projects: (c && Array.isArray(c.projects)) ? c.projects : clone(S.defaults) });
+    const base = c => ({ texts: (c && c.texts) || {}, projects: (c && Array.isArray(c.projects)) ? c.projects : clone(S.defaults), images: (c && c.images) || {} });
     S.live = base(d.live);
     S.draft = base(d.draft || d.live);
     S.ver = S.savedVer = 0; S.history = []; S.open = null;
     $('#app').hidden = false;
-    renderTexts(); renderProjects(); setTab(S.tab); updateStatus();
+    renderTexts(); renderProjects(); showPhoto(); setTab(S.tab); updateStatus();
     loadFrame();
   }
 
@@ -134,7 +134,7 @@
     while (saving) await saving.catch(() => {});
     if (S.ver === S.savedVer) return;
     const v = S.ver;
-    const body = clone({ texts: S.draft.texts, projects: S.draft.projects });
+    const body = clone({ texts: S.draft.texts, projects: S.draft.projects, images: S.draft.images || {} });
     saving = api('PUT', '/api/draft', body);
     updateStatus();
     try {
@@ -179,7 +179,7 @@
     S.draft = JSON.parse(prev);
     S.lastKey = null; S.pendingSnap = null;
     if (S.open && !S.draft.projects.some(p => p.id === S.open)) S.open = null;
-    renderTexts(); renderProjects(); if (S.open) renderDetail();
+    renderTexts(); renderProjects(); if (S.open) renderDetail(); endCrop();
     changed({ reload: true });
     toast('Am anulat ultima modificare.');
   }
@@ -211,7 +211,9 @@
     S.tab = tab;
     $$('.tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
     $('#panel-texte').hidden = tab !== 'texte';
+    $('#panel-foto').hidden = tab !== 'foto';
     $('#panel-video').hidden = tab !== 'video';
+    if (tab === 'foto') showPhoto();
   }
   $$('.tabs [data-tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
   const side = $('#side');
@@ -260,6 +262,8 @@
     } else if (m.type === 'project') {
       if (innerWidth <= 900) openSheet('video'); else setTab('video');
       openProject(m.id, false);
+    } else if (m.type === 'image') {
+      if (innerWidth <= 900) openSheet('foto'); else setTab('foto');
     } else if (m.type === 'goto') {
       setPage(m.page);
     }
@@ -383,7 +387,7 @@
         </div>
         <div class="dactions" id="media-actions">
           <button type="button" class="btn btn--ghost btn--sm" data-act="pick-frame">Alege coperta din videoclip</button>
-          <label class="btn btn--ghost btn--sm">Înlocuiește videoclipul<input type="file" data-act="replace" accept="video/mp4,video/webm,video/quicktime"></label>
+          <label class="btn btn--ghost btn--sm">Înlocuiește videoclipul<input type="file" data-act="replace" accept="video/*"></label>
         </div>
       </div>
       <div class="fields">
@@ -485,6 +489,35 @@
     return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('Nu am putut face coperta.')), 'image/jpeg', 0.84));
   }
 
+  /* ---------- micșorarea videoclipului direct în browser (MP4 H.264, latura mare de cel mult 1280 px) ---------- */
+  const isVideo = f => /^video\//.test(f.type) || /\.(mp4|m4v|mov|webm|3gp|mkv|avi|hevc)$/i.test(f.name);
+  let mbLoad = null;
+  const loadMB = () => mbLoad || (mbLoad = import('/admin/vendor/mediabunny.min.mjs'));
+  async function shrinkVideo(file, onProgress) {
+    if (!('VideoEncoder' in window) || !('VideoDecoder' in window)) return null;
+    const MB = await loadMB();
+    if (!(await MB.canEncodeVideo('avc'))) return null;
+    const input = new MB.Input({ source: new MB.BlobSource(file), formats: MB.ALL_FORMATS });
+    const target = new MB.BufferTarget();
+    const output = new MB.Output({ format: new MB.Mp4OutputFormat({ fastStart: 'in-memory' }), target });
+    const conv = await MB.Conversion.init({
+      input, output, showWarnings: false,
+      video: track => {
+        const w = track.displayWidth, h = track.displayHeight, big = Math.max(w, h);
+        const k = big > 1280 ? 1280 / big : 1;
+        const opts = { codec: 'avc', bitrate: 1800000, keyFrameInterval: 2 };
+        if (k < 1) { opts.width = Math.round(w * k / 2) * 2; opts.height = Math.round(h * k / 2) * 2; opts.fit = 'fill'; }
+        return opts;
+      },
+      audio: { codec: 'aac', bitrate: 128000 }
+    });
+    if (!conv.isValid) return null;
+    if (conv.discardedTracks.some(d => d.track.type === 'audio' && d.reason !== 'discarded_by_user')) return null; // nu pierdem sunetul
+    conv.onProgress = p => onProgress(p);
+    await conv.execute();
+    return target.buffer ? new Blob([target.buffer], { type: 'video/mp4' }) : null;
+  }
+
   /* ---------- încărcarea videoclipurilor ---------- */
   function probe(file) {
     return new Promise(resolve => {
@@ -517,22 +550,31 @@
     const say = t => { $('small', card).textContent = t; };
     const bar = $('.up-bar i', card);
     try {
-      if (!/^video\//.test(file.type)) throw new Error('Fișierul ales nu este un videoclip.');
-      if (file.size > MAX_MB * 1048576) throw new Error(`Videoclipul are ${Math.round(file.size / 1048576)} MB; limita este ${MAX_MB} MB. Micșorează-l și încearcă din nou.`);
-      const info = await probe(file);
-      if (!info) throw new Error('Browserul nu poate citi acest videoclip. Salvează-l ca MP4 și încearcă din nou.');
+      if (!isVideo(file)) throw new Error('Fișierul ales nu este un videoclip.');
+      // videoclipurile mari sau din alte formate (de exemplu MOV de pe iPhone) se micșorează întâi la MP4 720p
+      let up = file, half = 0;
+      if (file.size > 8 * 1048576 || file.type !== 'video/mp4') {
+        say('Se pregătește videoclipul pentru site…');
+        try {
+          const small = await shrinkVideo(file, p => { const pct = Math.round(p * 100); bar.style.width = Math.round(pct / 2) + '%'; say(`Se micșorează pentru site… ${pct}%`); });
+          if (small && (small.size < file.size || file.type !== 'video/mp4')) { up = small; half = 50; }
+        } catch (err) { console.warn('micșorarea nu a reușit, trimit fișierul original', err); }
+      }
+      if (up.size > MAX_MB * 1048576) throw new Error(`Videoclipul are ${Math.round(up.size / 1048576)} MB, iar browserul nu l-a putut micșora. Încearcă din Chrome sau Safari actualizat, sau scurtează-l.`);
+      const info = await probe(up);
+      if (!info) throw new Error('Browserul nu poate citi acest videoclip. Încearcă din Chrome sau Safari, sau salvează-l ca MP4.');
       if (info.blob) $('.up-thumb', card).style.backgroundImage = `url('${URL.createObjectURL(info.blob)}')`;
-      const st = await api('POST', '/api/video', { size: file.size, type: file.type || 'video/mp4' });
-      const total = file.size;
+      const st = await api('POST', '/api/video', { size: up.size, type: up.type || 'video/mp4' });
+      const total = up.size;
       let sent = 0;
       for (let n = 0; n < st.chunks; n++) {
-        const part = file.slice(n * st.chunk, Math.min(total, (n + 1) * st.chunk));
+        const part = up.slice(n * st.chunk, Math.min(total, (n + 1) * st.chunk));
         let tries = 0;
         for (;;) {
           try {
             await sendBlob('PUT', `/api/video/${st.id}/${n}`, part, loaded => {
               const pct = Math.min(99, Math.round((sent + loaded) / total * 100));
-              bar.style.width = pct + '%'; say(`Se încarcă… ${pct}%`);
+              bar.style.width = Math.round(half + pct * (100 - half) / 100) + '%'; say(`Se încarcă… ${pct}%`);
             });
             break;
           } catch (err) { if (++tries >= 3) throw err; say('Conexiune slabă, reîncerc…'); await new Promise(r => setTimeout(r, 1500 * tries)); }
@@ -574,7 +616,103 @@
   const drop = $('#drop');
   ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('is-over'); }));
   ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, () => drop.classList.remove('is-over')));
-  drop.addEventListener('drop', e => { e.preventDefault(); Array.from(e.dataTransfer.files || []).filter(f => /^video\//.test(f.type)).forEach(f => queueUpload(f)); });
+  drop.addEventListener('drop', e => { e.preventDefault(); Array.from(e.dataTransfer.files || []).filter(isVideo).forEach(f => queueUpload(f)); });
+
+  /* ================= fila Fotografie ================= */
+  const ORIGINAL_PHOTO = '/assets/danai.jpg';
+  const crop = $('#crop'), cropImg = $('#crop-img'), zoom = $('#crop-zoom');
+  const C = { img: null, url: '', base: 1, z: 1, x: 0, y: 0, W: 0, H: 0 };
+  function showPhoto() {
+    if (C.img) return;
+    const src = S.draft.images && S.draft.images.danai;
+    cropImg.removeAttribute('style');
+    cropImg.src = src ? abs(src) : ORIGINAL_PHOTO;
+    $('#foto-reset').hidden = !src;
+  }
+  const dims = () => [C.img.naturalWidth * C.base * C.z, C.img.naturalHeight * C.base * C.z];
+  function measure() {
+    const r = crop.getBoundingClientRect();
+    C.W = r.width; C.H = r.height;
+    C.base = Math.max(C.W / C.img.naturalWidth, C.H / C.img.naturalHeight);
+  }
+  function paint() {
+    const [dw, dh] = dims();
+    C.x = Math.min(0, Math.max(C.W - dw, C.x));
+    C.y = Math.min(0, Math.max(C.H - dh, C.y));
+    cropImg.style.width = dw + 'px'; cropImg.style.height = dh + 'px';
+    cropImg.style.transform = `translate(${C.x}px, ${C.y}px)`;
+  }
+  function startCrop(file) {
+    if (!/^image\//.test(file.type) && !/\.(jpe?g|png|webp|heic|heif|gif|avif)$/i.test(file.name)) { toast('Alege o fotografie.'); return; }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      endCrop(true);
+      Object.assign(C, { img, url, z: 1 });
+      zoom.value = '1';
+      crop.classList.add('is-editing');
+      cropImg.src = url;
+      measure();
+      const [dw, dh] = dims();
+      C.x = (C.W - dw) / 2; C.y = (C.H - dh) / 2;
+      paint();
+      $('#crop-tools').hidden = false; $('#foto-actions').hidden = true;
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); toast('Fotografia nu poate fi deschisă aici. Alege o imagine JPG sau PNG.'); };
+    img.src = url;
+  }
+  function endCrop(keepTools) {
+    if (C.url) URL.revokeObjectURL(C.url);
+    Object.assign(C, { img: null, url: '' });
+    crop.classList.remove('is-editing', 'is-busy');
+    if (!keepTools) { $('#crop-tools').hidden = true; $('#foto-actions').hidden = false; showPhoto(); }
+  }
+  $('#foto-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) startCrop(f); });
+  zoom.addEventListener('input', () => {
+    if (!C.img) return;
+    const k = +zoom.value / C.z, cx = C.W / 2, cy = C.H / 2;
+    C.x = cx - (cx - C.x) * k; C.y = cy - (cy - C.y) * k; C.z = +zoom.value;
+    paint();
+  });
+  let drag = null;
+  crop.addEventListener('pointerdown', e => { if (!C.img) return; drag = { x: e.clientX - C.x, y: e.clientY - C.y }; crop.setPointerCapture(e.pointerId); });
+  crop.addEventListener('pointermove', e => { if (!drag) return; C.x = e.clientX - drag.x; C.y = e.clientY - drag.y; paint(); });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => crop.addEventListener(t, () => { drag = null; }));
+  crop.addEventListener('wheel', e => {
+    if (!C.img) return;
+    e.preventDefault();
+    zoom.value = String(Math.min(3, Math.max(1, +zoom.value - e.deltaY * 0.002)));
+    zoom.dispatchEvent(new Event('input'));
+  }, { passive: false });
+  addEventListener('resize', () => { if (C.img) { const oldW = C.W; measure(); const k = C.W / (oldW || C.W); C.x *= k; C.y *= k; paint(); } });
+  $('#crop-cancel').addEventListener('click', () => endCrop());
+  $('#crop-use').addEventListener('click', async () => {
+    if (!C.img) return;
+    const btn = $('#crop-use');
+    btn.disabled = true; crop.classList.add('is-busy');
+    try {
+      const OW = 960, OH = 1200, k = OW / C.W, [dw, dh] = dims();
+      const c = document.createElement('canvas'); c.width = OW; c.height = OH;
+      const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+      g.fillStyle = '#2C333E'; g.fillRect(0, 0, OW, OH);
+      g.drawImage(C.img, C.x * k, C.y * k, dw * k, dh * k);
+      const blob = await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('Nu am putut pregăti fotografia.')), 'image/jpeg', 0.86));
+      const r = await sendBlob('POST', '/api/poster', blob);
+      snapshot(); S.lastKey = null;
+      S.draft.images = { ...(S.draft.images || {}), danai: r.src };
+      endCrop();
+      changed({ reload: true });
+      toast('Fotografia a fost schimbată. Apasă Publică ca s-o vadă toată lumea.');
+    } catch (err) { toast(err.message); crop.classList.remove('is-busy'); }
+    finally { btn.disabled = false; }
+  });
+  $('#foto-reset').addEventListener('click', () => {
+    snapshot(); S.lastKey = null;
+    const im = { ...(S.draft.images || {}) }; delete im.danai; S.draft.images = im;
+    showPhoto();
+    changed({ reload: true });
+    toast('Am pus înapoi fotografia originală.');
+  });
 
   /* ================= mesaje ================= */
   let toastTimer = 0;

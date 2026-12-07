@@ -22,6 +22,7 @@
   <symbol id="ic-more" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></g></symbol>
   <symbol id="ic-text" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></g></symbol>
   <symbol id="ic-video" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3"/></g></symbol>
+  <symbol id="ic-photo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V10a7 7 0 0 1 14 0v10z"/><circle cx="12" cy="10" r="2.3"/><path d="M8 20c.6-2.6 2-4 4-4s3.4 1.4 4 4"/></g></symbol>
   <symbol id="ic-upload" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></g></symbol>
   <symbol id="ic-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="ic-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -100,6 +101,7 @@
     </div>
     <div class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="texte" aria-selected="true"><svg><use href="#ic-text"/></svg>Texte</button>
+      <button type="button" role="tab" data-tab="foto" aria-selected="false"><svg><use href="#ic-photo"/></svg>Fotografie</button>
       <button type="button" role="tab" data-tab="video" aria-selected="false"><svg><use href="#ic-video"/></svg>Videoclipuri</button>
     </div>
 
@@ -121,13 +123,36 @@
       <p class="empty" id="tempty">Încă nu ai modificat niciun text. Alege un titlu din pagină și începe să scrii.</p>
     </section>
 
+    <section class="panel" id="panel-foto" role="tabpanel" hidden>
+      <h2 class="ptitle">Fotografia ta din „Bun venit”</h2>
+      <p class="note">Apare lângă textul de bun venit, într-o arcadă. Alege o fotografie din galerie, apoi potrivește-o trăgând de ea.</p>
+      <div class="crop" id="crop" aria-label="Încadrarea fotografiei">
+        <img id="crop-img" alt="" draggable="false">
+      </div>
+      <div id="crop-tools" hidden>
+        <div class="field">
+          <label for="crop-zoom">Mărire</label>
+          <input type="range" id="crop-zoom" min="1" max="3" step="0.01" value="1">
+        </div>
+        <p class="note">Trage de fotografie ca să așezi fața în arcadă. Ce e în afara arcadei nu se vede pe site.</p>
+        <div class="dactions">
+          <button type="button" class="btn btn--primary" id="crop-use">Folosește fotografia</button>
+          <button type="button" class="btn btn--ghost" id="crop-cancel">Renunță</button>
+        </div>
+      </div>
+      <div class="dactions" id="foto-actions">
+        <label class="btn btn--primary">Alege o fotografie<input type="file" id="foto-file" accept="image/*"></label>
+        <button type="button" class="btn btn--ghost" id="foto-reset" hidden>Pune fotografia originală</button>
+      </div>
+    </section>
+
     <section class="panel" id="panel-video" role="tabpanel" hidden>
       <div id="vlist">
         <label class="drop" id="drop">
-          <input type="file" id="file" accept="video/mp4,video/webm,video/quicktime" multiple>
+          <input type="file" id="file" accept="video/*" multiple>
           <svg><use href="#ic-upload"/></svg>
           <strong>Adaugă un videoclip</strong>
-          <span>Trage aici fișierul MP4 sau apasă ca să-l alegi. Coperta și durata se fac singure.</span>
+          <span>Alege-l din galerie sau trage-l aici. Se micșorează singur pentru site, iar coperta și durata se fac automat.</span>
         </label>
         <div id="uploads"></div>
         <p class="note">Pe prima pagină apar primele <b>4</b> proiecte. Pe pagina Portofoliu apar toate. Schimbi ordinea cu săgețile sau trăgând de un card.</p>
@@ -147,6 +172,7 @@
 
   <nav class="dock" aria-label="Unelte pe telefon">
     <button type="button" data-open="texte"><svg><use href="#ic-text"/></svg>Texte</button>
+    <button type="button" data-open="foto"><svg><use href="#ic-photo"/></svg>Fotografie</button>
     <button type="button" data-open="video"><svg><use href="#ic-video"/></svg>Videoclipuri</button>
     <button type="button" id="undo-m" disabled><svg><use href="#ic-undo"/></svg>Anulează</button>
   </nav>
